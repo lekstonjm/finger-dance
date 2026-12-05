@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07060d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Finger Dance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="ui">
+  <!-- ÉCRAN TITRE -->
+  <section id="scr-title" class="screen active">
+    <div class="title-wrap">
+      <h1 class="logo"><span class="l1">FINGER</span><span class="l2">DANCE</span></h1>
+      <p class="tag">Deux doigts · Neuf dalles · Huit bits</p>
+      <button id="btn-start" class="btn big blink">▶ APPUIE POUR JOUER</button>
+      <p class="credit">Hommage aux tapis de danse des salles d’arcade</p>
+    </div>
+  </section>
+
+  <!-- SÉLECTION -->
+  <section id="scr-select" class="screen">
+    <div class="panel">
+      <h2>CHOISIS TA PISTE</h2>
+      <div id="songs" class="songs"></div>
+      <div id="diffs" class="diffs"></div>
+      <p id="chart-info" class="chart-info"></p>
+      <details class="howto">
+        <summary>COMMENT JOUER</summary>
+        <ul>
+          <li>Ton <b class="cL">index</b> et ton <b class="cR">majeur</b> sont les jambes du danseur : pose-les sur la piste.</li>
+          <li>Quand un cadre se referme sur une dalle, <b>glisse</b> ou <b>pose</b> le doigt dessus pile dans le temps. La couleur indique le doigt conseillé.</li>
+          <li>Double cadre = <b>appui tenu</b> : garde le doigt sur la dalle jusqu’à la fin de la jauge.</li>
+          <li>Petits carrés aux coins = <b>saut</b> : deux dalles en même temps.</li>
+          <li>Ne lève jamais les deux doigts trop longtemps : <b>tu tomberais</b> !</li>
+          <li>Clavier : <kbd>A Z E</kbd> / <kbd>Q S D</kbd> / <kbd>W X C</kbd> (AZERTY), pavé numérique ou flèches.</li>
+        </ul>
+      </details>
+      <div class="row">
+        <button id="btn-settings" class="btn ghost">RÉGLAGES</button>
+        <button id="btn-go" class="btn primary">DANSER !</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section id="scr-settings" class="screen">
+    <div class="panel">
+      <h2>RÉGLAGES</h2>
+      <label class="set"><span>Décalage audio <output id="o-offset"></output></span>
+        <input type="range" id="s-offset" min="-200" max="200" step="5">
+        <small>Augmente-le si tu tapes systématiquement en retard.</small></label>
+      <label class="set"><span>Vitesse des cadres <output id="o-speed"></output></span>
+        <input type="range" id="s-speed" min="0.6" max="2" step="0.1"></label>
+      <label class="set"><span>Volume <output id="o-volume"></output></span>
+        <input type="range" id="s-volume" min="0" max="1" step="0.05"></label>
+      <label class="chk"><input type="checkbox" id="s-balance"> <span>Équilibre : lever les deux doigts = chute</span></label>
+      <label class="chk"><input type="checkbox" id="s-clap"> <span>Clap d’assistance sur chaque pas</span></label>
+      <label class="chk"><input type="checkbox" id="s-nofail"> <span>Mode sans échec</span></label>
+      <div class="row"><button id="btn-settings-back" class="btn primary">OK</button></div>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section id="hud" class="screen">
+    <div class="hud-top">
+      <div class="life"><div id="life-fill"></div></div>
+      <button id="btn-pause" class="btn icon" aria-label="Pause">❚❚</button>
+    </div>
+    <div class="hud-info"><span id="hud-title"></span><span id="hud-score">0000000</span></div>
+    <div class="progress"><div id="progress"></div></div>
+    <div class="judge-zone">
+      <div id="judge" class="judge"></div>
+      <div id="combo" class="combo"></div>
+    </div>
+    <div id="countdown" class="countdown"></div>
+    <div id="ready" class="ready">
+      <p id="ready-text"></p>
+      <button id="btn-ready-go" class="btn ghost small">ou touche ici pour commencer</button>
+    </div>
+  </section>
+
+  <!-- PAUSE -->
+  <section id="scr-pause" class="screen">
+    <div class="panel narrow">
+      <h2>PAUSE</h2>
+      <button id="btn-resume" class="btn primary">REPRENDRE</button>
+      <button id="btn-retry" class="btn ghost">RECOMMENCER</button>
+      <button id="btn-quit" class="btn ghost">QUITTER</button>
+    </div>
+  </section>
+
+  <!-- RÉSULTATS -->
+  <section id="scr-results" class="screen">
+    <div class="panel">
+      <h2 id="res-title">RÉSULTATS</h2>
+      <p id="res-song" class="res-song"></p>
+      <div id="res-grade" class="grade">A</div>
+      <div id="res-score" class="res-score">0000000</div>
+      <p id="res-badge" class="res-badge"></p>
+      <div id="res-table" class="res-table"></div>
+      <p id="res-timing" class="res-timing"></p>
+      <div class="row">
+        <button id="btn-res-menu" class="btn ghost">MENU</button>
+        <button id="btn-res-retry" class="btn primary">REJOUER</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/songs.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/input.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
