@@ -276,15 +276,12 @@
     return cv;
   }
 
-  const SYMBOL_ANGLE = [315, 0, 45, 270, null, 90, 225, 180, 135];
-
-  function buildEtch(G, idx, rng, dpr) {
+  function buildEtch(G, ang, rng) {
     const S = G.S;
     const cv = canvas(S);
     const ctx = cv.getContext('2d');
     ctx.translate(S / 2, S / 2);
     const k = S * 0.34;
-    const ang = SYMBOL_ANGLE[idx];
     ctx.lineJoin = 'round';
     if (ang == null) {
       // dalle centrale : anneau + point
@@ -306,7 +303,7 @@
       ctx.stroke();
     } else {
       ctx.rotate((ang * Math.PI) / 180);
-      const sc = idx % 2 === 0 ? 0.82 : 1; // flèches diagonales un peu plus petites
+      const sc = ang % 90 ? 0.82 : 1; // flèches diagonales un peu plus petites
       ctx.scale(sc, sc);
       const P = [[0, -0.95], [0.8, -0.12], [0.3, -0.12], [0.3, 0.88], [-0.3, 0.88], [-0.3, -0.12], [-0.8, -0.12]];
       ctx.beginPath();
@@ -353,16 +350,16 @@
     return cv;
   }
 
-  FD.buildTileTextures = function (sizePx, dpr, seed) {
+  FD.buildTileTextures = function (sizePx, dpr, seed, syms) {
     const S = Math.max(24, Math.round(sizePx));
     const rng = mulberry32(seed || 1234);
     const G = tileGeometry(S, dpr);
     const T = { S, R: G.R, base: [], scratch: [], etch: [], lit: {}, glow: {} };
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < syms.length; i++) {
       const sc = buildScratches(G, rng, dpr);
       T.scratch.push(sc);
       T.base.push(buildBase(G, rng, sc, dpr));
-      T.etch.push(buildEtch(G, i, rng, dpr));
+      T.etch.push(buildEtch(G, syms[i], rng));
     }
     for (const k of Object.keys(FD.COLORS)) {
       T.lit[k] = buildLit(G, FD.COLORS[k], rng);
@@ -375,22 +372,22 @@
   /* Plateau métallique (cadre brossé, vis, puits des dalles) + dalles éteintes */
   FD.buildFloor = function (geom, dpr, T, seed) {
     const rng = mulberry32((seed || 99) ^ 0x5bd1e995);
-    const S = Math.round(geom.G * dpr);
-    const cv = canvas(S);
+    const SW = Math.round(geom.GW * dpr), SH = Math.round(geom.GH * dpr);
+    const cv = canvas(SW, SH);
     const ctx = cv.getContext('2d');
-    const img = ctx.createImageData(S, S);
+    const img = ctx.createImageData(SW, SH);
     const px = img.data;
-    const rowN = new Float32Array(S);
+    const rowN = new Float32Array(SH);
     let acc = 0;
-    for (let y = 0; y < S; y++) {
+    for (let y = 0; y < SH; y++) {
       acc = acc * 0.6 + gauss(rng) * 0.4;
       rowN[y] = acc;
     }
-    const big = valueNoise(S, S, Math.max(4, S / 6), rng);
-    for (let y = 0; y < S; y++) {
-      for (let x = 0; x < S; x++) {
-        const i = y * S + x;
-        const nx = x / S - 0.5, ny = y / S - 0.5;
+    const big = valueNoise(SW, SH, Math.max(4, Math.max(SW, SH) / 6), rng);
+    for (let y = 0; y < SH; y++) {
+      for (let x = 0; x < SW; x++) {
+        const i = y * SW + x;
+        const nx = x / SW - 0.5, ny = y / SH - 0.5;
         let v = 52 + rowN[y] * 7 + (rng() - 0.5) * 9 + (big[i] - 0.5) * 14;
         v += (-nx - ny) * 26; // éclairage venant du haut-gauche
         v *= 1 - 0.35 * Math.pow(Math.max(Math.abs(nx), Math.abs(ny)) * 2, 6);
@@ -403,20 +400,20 @@
     }
     ctx.putImageData(img, 0, 0);
     ctx.scale(dpr, dpr);
-    const G = geom.G, b = geom.border;
+    const GW = geom.GW, GH = geom.GH, b = geom.border;
     // arêtes biseautées du plateau
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.beginPath(); ctx.moveTo(1, G - 1); ctx.lineTo(1, 1); ctx.lineTo(G - 1, 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1, GH - 1); ctx.lineTo(1, 1); ctx.lineTo(GW - 1, 1); ctx.stroke();
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-    ctx.beginPath(); ctx.moveTo(G - 1, 1); ctx.lineTo(G - 1, G - 1); ctx.lineTo(1, G - 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(GW - 1, 1); ctx.lineTo(GW - 1, GH - 1); ctx.lineTo(1, GH - 1); ctx.stroke();
     // rainure intérieure
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 1.5;
-    FD.roundRectPath(ctx, b * 0.45, b * 0.45, G - b * 0.9, G - b * 0.9, b * 0.3);
+    FD.roundRectPath(ctx, b * 0.45, b * 0.45, GW - b * 0.9, GH - b * 0.9, b * 0.3);
     ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    FD.roundRectPath(ctx, b * 0.45 + 1.5, b * 0.45 + 1.5, G - b * 0.9, G - b * 0.9, b * 0.3);
+    FD.roundRectPath(ctx, b * 0.45 + 1.5, b * 0.45 + 1.5, GW - b * 0.9, GH - b * 0.9, b * 0.3);
     ctx.stroke();
 
     // puits sombres des dalles
@@ -453,19 +450,20 @@
     };
     const cell = geom.ts + geom.gap;
     const sr = Math.max(2.5, geom.gap * 0.32);
-    for (let i = 1; i <= 2; i++) for (let j = 1; j <= 2; j++) {
+    for (let i = 1; i < geom.cols; i++) for (let j = 1; j < geom.rows; j++) {
       screw(b + i * cell - geom.gap / 2, b + j * cell - geom.gap / 2, sr);
     }
     const br = Math.max(2.5, b * 0.22);
-    [[b * 0.5, b * 0.5], [G - b * 0.5, b * 0.5], [b * 0.5, G - b * 0.5], [G - b * 0.5, G - b * 0.5]].forEach(([x, y]) => screw(x, y, br));
+    [[b * 0.5, b * 0.5], [GW - b * 0.5, b * 0.5], [b * 0.5, GH - b * 0.5], [GW - b * 0.5, GH - b * 0.5]].forEach(([x, y]) => screw(x, y, br));
     // plaque gravée
     ctx.font = `bold ${Math.max(7, b * 0.32)}px monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillText('FINGER DANCE · 9-PANEL STAGE', G / 2, G - b * 0.5 + 1);
+    const label = `FINGER DANCE · ${geom.rects.length}-PANEL STAGE`;
+    ctx.fillText(label, GW / 2, GH - b * 0.5 + 1);
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillText('FINGER DANCE · 9-PANEL STAGE', G / 2, G - b * 0.5);
+    ctx.fillText(label, GW / 2, GH - b * 0.5);
 
     // dalles éteintes + gravure visible au repos
     geom.rects.forEach((r, i) => {

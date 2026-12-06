@@ -2,34 +2,50 @@
  * Le générateur simule deux "jambes" (index = gauche, majeur = droite) :
  * elles alternent, restent de leur côté, et suivent le contour de la mélodie
  * (la mélodie monte -> on avance vers le haut de la piste).
- * Dalles : 0 1 2 / 3 4 5 / 6 7 8
+ * Dalles numérotées ligne par ligne (ex. 3x3 : 0 1 2 / 3 4 5 / 6 7 8)
  */
 (function () {
   const FD = window.FD;
 
+  /* Dispositions de piste. sym = angle de la flèche gravée (null = anneau central). */
+  FD.LAYOUTS = {
+    '2x2': { id: '2x2', cols: 2, rows: 2, sym: [270, 0, 180, 90] },
+    '3x2': { id: '3x2', cols: 3, rows: 2, sym: [315, 0, 45, 270, 180, 90] },
+    '3x3': { id: '3x3', cols: 3, rows: 3, sym: [315, 0, 45, 270, null, 90, 225, 180, 135] },
+  };
+
+  // win = tolérance du jugement (multiplie les fenêtres de temps)
   FD.DIFFS = [
     {
-      id: 'facile', name: 'FACILE', color: '#5dff8a',
-      minGapSec: 0.38, grid: 4, drumGrid: 8, tiles: [1, 3, 5, 7],
+      id: 'facile', name: 'FACILE', color: '#5dff8a', layout: FD.LAYOUTS['2x2'], win: 1.3,
+      minGapSec: 0.42, grid: 4, drumGrid: 8,
       jumps: 0, holdMinBeats: 2.5, stepDuringHold: false,
-      crossPenalty: 4, repeatPenalty: 0.6, approachBeats: 2.6,
+      crossPenalty: 4, repeatPenalty: 0.5, approachBeats: 2.8,
     },
     {
-      id: 'normal', name: 'NORMAL', color: '#ffd23c',
-      minGapSec: 0.2, grid: 2, drumGrid: 4, tiles: [1, 3, 4, 5, 7],
+      id: 'normal', name: 'NORMAL', color: '#ffd23c', layout: FD.LAYOUTS['3x2'], win: 1.15,
+      minGapSec: 0.22, grid: 2, drumGrid: 4,
       jumps: 0.5, holdMinBeats: 2, stepDuringHold: true,
-      crossPenalty: 3, repeatPenalty: 0.9, approachBeats: 2.3,
+      crossPenalty: 3, repeatPenalty: 0.9, approachBeats: 2.4,
     },
     {
-      id: 'difficile', name: 'DIFFICILE', color: '#ff4d6d',
-      minGapSec: 0.1, grid: 1, drumGrid: 2, tiles: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      id: 'difficile', name: 'DIFFICILE', color: '#ff4d6d', layout: FD.LAYOUTS['3x3'], win: 1,
+      minGapSec: 0.1, grid: 1, drumGrid: 2,
       jumps: 1, holdMinBeats: 1.5, stepDuringHold: true,
       crossPenalty: 1.6, repeatPenalty: 1.2, approachBeats: 2.1,
     },
   ];
+  FD.DIFFS.forEach((d) => (d.tiles = d.layout.sym.map((_, i) => i)));
 
-  const row = (t) => Math.floor(t / 3);
-  const col = (t) => t % 3;
+  // tuiles de départ : index à gauche, majeur à droite, sur la rangée du milieu (ou du bas)
+  FD.startTiles = function (lay) {
+    const r = lay.rows === 3 ? 1 : lay.rows - 1;
+    return { L: r * lay.cols, R: r * lay.cols + lay.cols - 1 };
+  };
+
+  let COLS = 3;
+  const row = (t) => Math.floor(t / COLS);
+  const col = (t) => t % COLS;
   const dist = (a, b) => Math.max(Math.abs(row(a) - row(b)), Math.abs(col(a) - col(b)));
 
   function chooseTile(foot, st, cfg, dir, fast, rng, forbid) {
@@ -47,8 +63,8 @@
       // chaque jambe reste de son côté (évite les croisements)
       if (foot === 'L' && col(t) > oc) sc -= cfg.crossPenalty;
       if (foot === 'R' && col(t) < oc) sc -= cfg.crossPenalty;
-      if (foot === 'L' && col(t) === 2) sc -= 1;
-      if (foot === 'R' && col(t) === 0) sc -= 1;
+      if (COLS > 2 && foot === 'L' && col(t) === COLS - 1) sc -= 1;
+      if (COLS > 2 && foot === 'R' && col(t) === 0) sc -= 1;
       // contour mélodique
       if (dir > 0) sc += (row(cur) - row(t)) * 0.9;
       else if (dir < 0) sc += (row(t) - row(cur)) * 0.9;
@@ -72,7 +88,8 @@
   }
 
   FD.generateChart = function (comp, cfg) {
-    const rng = FD.mulberry32(FD.hashStr(comp.song.id + '/' + cfg.id));
+    const rng = FD.mulberry32(FD.hashStr(comp.song.id + '/' + cfg.id + '/' + cfg.layout.id));
+    COLS = cfg.layout.cols;
     const step = comp.step;
     const total = comp.totalSteps;
     const minGap = Math.max(cfg.grid, Math.ceil(Math.max(1, cfg.minGapSec / step) / cfg.grid - 1e-9) * cfg.grid);
@@ -93,8 +110,7 @@
     const steps = [...cand.keys()].sort((a, b) => a - b);
     const lastStep = steps[steps.length - 1];
 
-    const st = { pos: { L: 3, R: 5 }, last: 'R', lastStep: -1e9, hold: null, lastMidi: null };
-    if (!cfg.tiles.includes(3)) st.pos = { L: 3, R: 5 };
+    const st = { pos: FD.startTiles(cfg.layout), last: 'R', lastStep: -1e9, hold: null, lastMidi: null };
     const notes = [];
 
     for (const s of steps) {
@@ -160,8 +176,8 @@
     const nps = n / Math.max(1, t1 - t0);
     const holds = notes.filter((x) => x.holdEnd).length;
     const jumps = notes.filter((x) => x.jump).length / 2;
-    const rating = FD.clamp(Math.round(nps * 1.9 + (jumps / Math.max(1, n)) * 6 + (cfg.tiles.length > 5 ? 1 : 0)), 1, 10);
+    const rating = FD.clamp(Math.round(nps * 1.9 + (jumps / Math.max(1, n)) * 6 + (cfg.tiles.length > 6 ? 1 : 0)), 1, 10);
     const lastEnd = n ? Math.max(...notes.map((x) => x.holdEnd || x.t)) : 0;
-    return { notes, holds, jumps, nps, rating, firstT: t0, lastEnd, tiles: cfg.tiles };
+    return { notes, holds, jumps, nps, rating, firstT: t0, lastEnd, tiles: cfg.tiles, layout: cfg.layout };
   };
 })();

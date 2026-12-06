@@ -28,6 +28,10 @@
       this.preview = new FD.Player(this.synth);
       this.renderer = new FD.Renderer($('stage'));
       this.input = new FD.Input($('stage'), this);
+      this.fallT = -1e9;
+      this.dancer = new FD.Dancer($('scene'));
+      this.renderer.onLayout = () => this.dancer.resize();
+      this.dancer.resize();
       this.lights = Array.from({ length: 9 }, () => []);
       this.state = 'title';
       this.songIdx = store.get('fd:song', 0) % FD.SONGS.length;
@@ -150,6 +154,7 @@
     },
 
     refreshSelect() {
+      this.renderer.setLayout(FD.DIFFS[this.diffIdx].layout);
       [...$('songs').children].forEach((b, i) => b.classList.toggle('sel', i === this.songIdx));
       const song = FD.SONGS[this.songIdx];
       [...$('diffs').children].forEach((b, j) => {
@@ -162,7 +167,7 @@
         b.querySelector('.best').textContent = best ? best.grade : '—';
       });
       const ch = this.charts[this.songIdx][this.diffIdx];
-      $('chart-info').textContent = `${ch.notes.length} pas · ${ch.jumps} sauts · ${ch.holds} appuis tenus`;
+      $('chart-info').textContent = `Piste ${ch.layout.cols}×${ch.layout.rows} · ${ch.notes.length} pas · ${ch.jumps} sauts · ${ch.holds} tenus`;
     },
 
     goSelect(keepPreview) {
@@ -196,9 +201,11 @@
       const chart = this.charts[this.songIdx][this.diffIdx];
       const notes = chart.notes.map((n) => Object.assign({}, n, { judged: null }));
       const units = notes.length + chart.holds;
-      const active = Array.from({ length: 9 }, (_, i) => chart.tiles.includes(i));
+      this.renderer.setLayout(chart.layout);
+      const st0 = FD.startTiles(chart.layout);
+      this.demoFeet = { L: { tile: st0.L, down: true }, R: { tile: st0.R, down: true } };
       this.g = {
-        comp, diff, chart, notes, active, units,
+        comp, diff, chart, notes, units, win: diff.win || 1,
         unitVal: 1e6 / Math.max(1, units),
         scan: 0, holds: [], score: 0, combo: 0, maxCombo: 0, life: 0.5,
         counts: { parfait: 0, genial: 0, bien: 0, bof: 0, rate: 0, ok: 0, ng: 0 },
@@ -270,11 +277,11 @@
       const g = this.g, N = g.notes;
       for (let i = g.scan; i < N.length; i++) {
         const n = N[i];
-        if (n.t - t > WMAX) break;
+        if (n.t - t > WMAX * g.win) break;
         if (n.judged || n.tile !== tile) continue;
         const dt = t - n.t;
-        if (dt > WMAX) continue;
-        const w = WIN.find((x) => Math.abs(dt) <= x.w);
+        if (dt > WMAX * g.win) continue;
+        const w = WIN.find((x) => Math.abs(dt) <= x.w * g.win);
         this.applyJudge(n, w, dt);
         return;
       }
@@ -293,6 +300,7 @@
       this.renderer.burst(n.tile, w.id === 'parfait' ? n.foot : w.ck, w.power);
       this.showJudge(w.label, w.id, w.id === 'parfait' ? '' : dt < 0 ? 'TÔT' : 'TARD');
       if (n.holdEnd) this.g.holds.push({ n, off: 0 });
+      if (this.demo) this.demoFeet[n.foot] = { tile: n.tile, down: true };
     },
 
     miss(n) {
@@ -329,7 +337,8 @@
       g.combo = 0;
       this.addLife(-0.1);
       this.synth.sfx('fall');
-      for (let i = 0; i < 9; i++) if (g.active[i]) this.renderer.flash(i, 'X', 0.7, 0.4);
+      for (let i = 0; i < this.renderer.geom.n; i++) this.renderer.flash(i, 'X', 0.7, 0.4);
+      this.fallT = performance.now();
       this.showJudge('CHUTE !', 'fall', 'garde un doigt au sol');
       const st = $('stage');
       st.classList.remove('shake');
@@ -347,13 +356,13 @@
       const g = this.g, N = g.notes;
       for (let i = g.scan; i < N.length; i++) {
         const n = N[i];
-        if (n.t > now - WMAX) break;
+        if (n.t > now - WMAX * g.win) break;
         if (!n.judged) this.miss(n);
       }
       if (this.demo) {
         for (let i = g.scan; i < N.length && N[i].t <= now; i++) if (!N[i].judged) this.applyJudge(N[i], WIN[0], 0);
       }
-      while (g.scan < N.length && N[g.scan].judged && N[g.scan].t < now - WMAX) g.scan++;
+      while (g.scan < N.length && N[g.scan].judged && N[g.scan].t < now - WMAX * g.win) g.scan++;
 
       g.holds = g.holds.filter((h) => {
         if (now >= h.n.holdEnd) { this.holdDone(h, true); return false; }
@@ -468,23 +477,78 @@
     /* ---------------- rendu ---------------- */
     frame() {
       requestAnimationFrame((t) => this.frame(t));
+      const pn = performance.now();
+      const rdt = this._pn ? clamp((pn - this._pn) / 1000, 0, 0.1) : 0.016;
+      this._pn = pn;
       const L = this.lights;
       for (const a of L) a.length = 0;
-      const st = { lights: L, approaches: null, holds: null, active: null, pulse: 0 };
+      const st = { lights: L, approaches: null, holds: null, active: null, pulse: 0, beat: 0 };
       const inGame = this.g && (this.state === 'playing' || this.state === 'paused' || this.state === 'ready');
       if (inGame) this.gameLights(st);
       else this.attractLights(st);
-      for (const t of this.input.pressedTiles()) L[t].push(['W', 0.3]);
+      for (const t of this.input.pressedTiles()) if (L[t]) L[t].push(['W', 0.3]);
       this.renderer.draw(st);
+      this.drawScene(rdt, st, inGame);
+    },
+
+    drawScene(dt, st, inGame) {
+      if (!this.dancer || !this.dancer.ok) return;
+      // garde-fou : si l'appareil peine (< ~42 i/s), la scène ne se redessine qu'une image sur deux
+      this._ema = this._ema == null ? dt : this._ema * 0.95 + dt * 0.05;
+      this._acc = (this._acc || 0) + dt;
+      this._skip = !this._skip;
+      if (this._ema > 0.024 && this._skip) return;
+      dt = this._acc;
+      this._acc = 0;
+      const n = this.renderer.geom.n;
+      const tiles = this.sceneTiles || (this.sceneTiles = Array.from({ length: 9 }, () => [0, 0, 0]));
+      for (let i = 0; i < 9; i++) {
+        const t = tiles[i];
+        t[0] = t[1] = t[2] = 0;
+        if (i >= n) continue;
+        for (const [ck, a] of st.lights[i]) {
+          const c = FD.COLORS[ck], k = Math.min(1, a) / 255;
+          t[0] += c[0] * k; t[1] += c[1] * k; t[2] += c[2] * k;
+        }
+      }
+      let feet, liftable = false;
+      if (inGame && this.demo) feet = this.demoFeet;
+      else if (inGame) { feet = this.input.feet; liftable = this.input.mode === 'touch'; }
+      else feet = this.virtualFeet(st.beat);
+      this.dancer.render(this.state === 'paused' ? 0 : Math.min(dt, 0.1), {
+        lay: this.renderer.lay, feet, liftable, beat: st.beat, pulse: st.pulse,
+        fall: (performance.now() - this.fallT) / 1000, tiles,
+      });
+    },
+
+    /* Pas automatiques du danseur dans les menus */
+    virtualFeet(beat) {
+      const lay = this.renderer.lay, b = Math.floor(beat);
+      if (this._vfb !== b) {
+        this._vfb = b;
+        const st = FD.startTiles(lay);
+        const vf = this._vf || (this._vf = { L: { tile: st.L, down: true }, R: { tile: st.R, down: true } });
+        const foot = b % 2 ? 'R' : 'L';
+        const rng = FD.mulberry32(b * 31 + 7);
+        const cols = lay.cols, half = cols === 2 ? [0] : [0, 1];
+        const c = foot === 'L' ? half[Math.floor(rng() * half.length)] : cols - 1 - half[Math.floor(rng() * half.length)];
+        const r = Math.floor(rng() * lay.rows);
+        const t = r * cols + c;
+        if (t !== vf[foot === 'L' ? 'R' : 'L'].tile) vf[foot].tile = t;
+        if (b % 8 === 0) { vf.L.tile = st.L; vf.R.tile = st.R; }
+      }
+      return this._vf;
     },
 
     gameLights(st) {
       const g = this.g, L = st.lights, N = g.notes;
-      st.active = g.active;
+      const n = this.renderer.geom.n;
       if (this.state === 'ready') {
         const k = 0.35 + 0.3 * Math.sin(performance.now() / 180);
-        if (HAS_TOUCH) { L[3].push(['L', k]); L[5].push(['R', k]); }
-        for (let i = 0; i < 9; i++) if (g.active[i]) L[i].push(['B', 0.05]);
+        const s0 = FD.startTiles(g.chart.layout);
+        if (HAS_TOUCH) { L[s0.L].push(['L', k]); L[s0.R].push(['R', k]); }
+        for (let i = 0; i < n; i++) L[i].push(['B', 0.05]);
+        st.beat = performance.now() / 600;
         return;
       }
       const now = this.songTime();
@@ -497,17 +561,18 @@
       const ph = beat - Math.floor(beat);
       const pulse = now > 0 && now < g.comp.duration ? Math.exp(-ph * 5) : 0;
       st.pulse = pulse * 0.6;
-      for (let i = 0; i < 9; i++) if (g.active[i]) L[i].push(['B', 0.05 + 0.1 * pulse]);
+      st.beat = Math.max(0, beat);
+      for (let i = 0; i < n; i++) L[i].push(['B', 0.05 + 0.1 * pulse]);
 
       const aps = (st.approaches = []);
       for (let i = g.scan; i < N.length; i++) {
-        const n = N[i];
-        const dtn = n.t - now;
+        const nt = N[i];
+        const dtn = nt.t - now;
         if (dtn > g.approach) break;
-        if (n.judged) continue;
+        if (nt.judged) continue;
         const p = 1 - dtn / g.approach;
-        aps.push({ tile: n.tile, p, foot: n.foot, hold: !!n.holdEnd, jump: n.jump });
-        L[n.tile].push([n.foot, 0.08 + 0.45 * Math.pow(clamp(p, 0, 1), 3)]);
+        aps.push({ tile: nt.tile, p, foot: nt.foot, hold: !!nt.holdEnd, jump: nt.jump });
+        L[nt.tile].push([nt.foot, 0.08 + 0.45 * Math.pow(clamp(p, 0, 1), 3)]);
       }
       // affiche les plus lointains en premier
       aps.reverse();
@@ -549,24 +614,27 @@
 
     attractLights(st) {
       const L = st.lights;
+      const g = this.renderer.geom, cols = g.cols, n = g.n;
       let beat;
       if (this.preview.playing) beat = this.preview.songTime() * this.compiled[this.songIdx].bpm / 60;
       else beat = performance.now() / 500;
+      st.beat = Math.max(0, beat);
       const b = Math.floor(beat), ph = beat - b;
       const k = Math.exp(-ph * 3.5);
       st.pulse = k * 0.5;
       const pat = Math.floor(b / 8) % 3;
       const rng = FD.mulberry32(b * 7919);
-      const pick = Math.floor(rng() * 9);
-      for (let i = 0; i < 9; i++) {
-        const r = Math.floor(i / 3), c = i % 3;
+      const pick = Math.floor(rng() * n);
+      const diag = cols + g.rows - 1;
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(i / cols), c = i % cols;
         const ck = (r + c) % 2 ? 'L' : 'R';
         L[i].push(['B', 0.05 + 0.03 * Math.sin(beat * 0.8 + i)]);
         let on = false;
-        if (pat === 0) on = b % 5 === r + c;
-        else if (pat === 1) on = b % 2 ? i === 4 : i !== 4;
-        else on = i === pick || i === 8 - pick;
-        if (on) L[i].push([ck, k * (pat === 1 && i !== 4 ? 0.45 : 0.85)]);
+        if (pat === 0) on = b % diag === r + c;
+        else if (pat === 1) on = b % 2 ? (r + c) % 2 === 0 : (r + c) % 2 === 1;
+        else on = i === pick || i === n - 1 - pick;
+        if (on) L[i].push([ck, k * 0.85]);
       }
     },
   };

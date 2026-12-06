@@ -30,10 +30,18 @@
       this.rings = [];
       this.parts = [];
       this.seed = 20251205;
+      this.lay = FD.LAYOUTS['3x3'];
+      this.cache = new Map();
       this.resize();
     }
 
     now() { return performance.now() / 1000; }
+
+    setLayout(lay) {
+      if (lay === this.lay) return;
+      this.lay = lay;
+      this.rebuild();
+    }
 
     resize() {
       const dpr = (this.dpr = Math.min(2, window.devicePixelRatio || 1));
@@ -43,44 +51,62 @@
       this.cv.height = Math.round(H * dpr);
       this.cv.style.width = W + 'px';
       this.cv.style.height = H + 'px';
+      this.cache.clear();
+      this.rebuild();
+    }
+
+    rebuild() {
+      const dpr = this.dpr, W = this.W, H = this.H;
       this.layout();
-      const t0 = performance.now();
-      this.T = FD.buildTileTextures(this.geom.ts * dpr, dpr, this.seed);
-      this.floor = FD.buildFloor(this.geom, dpr, this.T, this.seed);
-      this.texMs = performance.now() - t0;
       const g = this.geom;
+      const key = this.lay.id + ':' + Math.round(g.ts * dpr);
+      let c = this.cache.get(key);
+      if (!c) {
+        const t0 = performance.now();
+        const T = FD.buildTileTextures(g.ts * dpr, dpr, this.seed, this.lay.sym);
+        c = { T, floor: FD.buildFloor(g, dpr, T, this.seed) };
+        this.cache.set(key, c);
+        this.texMs = performance.now() - t0;
+      }
+      this.T = c.T;
+      this.floor = c.floor;
       const ctx = this.ctx;
-      const bg = ctx.createRadialGradient(g.cx, g.cy, g.G * 0.2, g.cx, g.cy, Math.max(W, H) * 0.9);
+      const bg = ctx.createRadialGradient(g.cx, g.cy, g.GW * 0.2, g.cx, g.cy, Math.max(W, H) * 0.9);
       bg.addColorStop(0, '#1c1233');
       bg.addColorStop(0.5, '#0d0a1a');
       bg.addColorStop(1, '#040308');
       this.bg = bg;
+      if (this.onLayout) this.onLayout(g);
     }
 
     layout() {
-      const W = this.W, H = this.H;
+      const W = this.W, H = this.H, lay = this.lay;
+      const { cols, rows } = lay;
       const land = W > H * 1.15;
-      const top = land ? 58 : clamp(H * 0.19, 118, 176);
-      const bottom = land ? 10 : 16;
-      const avail = H - top - bottom;
-      let G = Math.min(W * 0.96, avail, 780);
-      if (land) G = Math.min(G, W * 0.6);
-      G = Math.floor(G);
-      const x = Math.round((W - G) / 2);
-      const y = Math.round(top + (avail - G) * (land ? 0.5 : 0.8));
-      const border = G * 0.055, gap = G * 0.032;
-      const ts = (G - 2 * border - 2 * gap) / 3;
+      // proportions du plateau relatives à la taille d'une dalle
+      const BR = 0.2, GP = 0.116;
+      const kw = cols + 2 * BR + (cols - 1) * GP;
+      const kh = rows + 2 * BR + (rows - 1) * GP;
+      const top = land ? 20 : Math.max(150, H * 0.3); // au-dessus : HUD + scène pixel
+      const bottom = land ? 12 : 18;
+      const availW = land ? Math.min(W * 0.55, 760) : Math.min(W * 0.96, 760);
+      const availH = H - top - bottom;
+      const ts = Math.floor(Math.min(availW / kw, availH / kh, 160));
+      const border = ts * BR, gap = ts * GP;
+      const GW = Math.round(ts * kw), GH = Math.round(ts * kh);
+      const x = Math.round(land ? W - GW - Math.max(16, (W * 0.45 - GW) * 0.5 + 16) : (W - GW) / 2);
+      const y = Math.round(land ? (H - GH) / 2 : H - bottom - GH);
       const rects = [];
-      for (let i = 0; i < 9; i++) {
-        const c = i % 3, r = Math.floor(i / 3);
+      for (let i = 0; i < cols * rows; i++) {
+        const c = i % cols, r = Math.floor(i / cols);
         rects.push({ x: x + border + c * (ts + gap), y: y + border + r * (ts + gap), w: ts });
       }
-      this.geom = { x, y, G, border, gap, ts, rects, cx: x + G / 2, cy: y + G / 2, land };
+      this.geom = { x, y, GW, GH, G: Math.max(GW, GH), cols, rows, n: rects.length, border, gap, ts, rects, cx: x + GW / 2, cy: y + GH / 2, land };
       const st = document.documentElement.style;
       st.setProperty('--gx', x + 'px');
       st.setProperty('--gy', y + 'px');
-      st.setProperty('--gs', G + 'px');
-      st.setProperty('--top', top + 'px');
+      st.setProperty('--gw', GW + 'px');
+      st.setProperty('--gh', GH + 'px');
       document.body.classList.toggle('land', land);
     }
 
@@ -139,14 +165,14 @@
 
       // ombre portée du plateau
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      FD.roundRectPath(ctx, g.x + 6, g.y + 10, g.G, g.G, g.border * 0.6);
+      FD.roundRectPath(ctx, g.x + 6, g.y + 10, g.GW, g.GH, g.border * 0.6);
       ctx.fill();
-      ctx.drawImage(this.floor, g.x, g.y, g.G, g.G);
+      ctx.drawImage(this.floor, g.x, g.y, g.GW, g.GH);
 
       const active = st.active;
       // dalles inactives (comme les coins d'un tapis d'arcade) : assombries
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < g.n; i++) {
         if (active && !active[i]) {
           const r = g.rects[i];
           FD.roundRectPath(ctx, r.x, r.y, r.w, r.w, r.w * 0.07);
@@ -164,7 +190,7 @@
       });
 
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < g.n; i++) {
         const li = L[i];
         if (!li.length) continue;
         const r = g.rects[i];
@@ -191,7 +217,7 @@
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       // reflet spéculaire du verre par-dessus la lumière
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < g.n; i++) {
         const r = g.rects[i];
         ctx.drawImage(T.gloss, r.x, r.y, r.w, r.w);
       }

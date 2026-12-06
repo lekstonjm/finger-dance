@@ -14,6 +14,12 @@ html, body {
 }
 #stage { position: fixed; inset: 0; display: block; touch-action: none; }
 #stage.shake { animation: shake .35s linear; }
+/* scène pixel au-dessus du tapis : rendue en basse résolution, agrandie sans lissage */
+#scene {
+  position: fixed; left: 0; top: 52px; width: 100vw; height: calc(var(--gy) - 60px);
+  image-rendering: pixelated; image-rendering: crisp-edges; pointer-events: none;
+}
+body.land #scene { top: 0; height: 100vh; width: calc(var(--gx) - 8px); }
 @keyframes shake {
   0%,100% { transform: translate(0,0); } 20% { transform: translate(-6px,3px); }
   40% { transform: translate(5px,-4px); } 60% { transform: translate(-4px,-2px); } 80% { transform: translate(3px,4px); }
@@ -123,8 +129,8 @@ input[type=range] { width: 100%; accent-color: var(--cR); }
 #progress { height: 100%; width: 0; background: var(--gold); }
 
 .judge-zone {
-  position: absolute; left: 0; right: 0; top: 62px; height: calc(var(--gy) - 62px);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  position: absolute; left: 0; right: 0; top: 70px; height: 96px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
 }
 .judge { font-size: clamp(16px, 5.5vw, 26px); letter-spacing: 2px; opacity: 0; text-align: center; }
 .judge small { display: block; font-size: 8px; letter-spacing: 1px; opacity: .8; margin-top: 4px; }
@@ -145,7 +151,7 @@ input[type=range] { width: 100%; accent-color: var(--cR); }
 @keyframes cpop { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
 
 .countdown {
-  position: absolute; left: 0; right: 0; top: calc(var(--gy) + var(--gs) / 2); transform: translateY(-50%);
+  position: absolute; left: 0; right: 0; top: calc(var(--gy) + var(--gh) / 2); transform: translateY(-50%);
   text-align: center; font-size: clamp(30px, 12vw, 64px); color: #fff; opacity: 0;
   text-shadow: 4px 4px 0 #b5179e, 0 0 30px var(--cL); pointer-events: none;
 }
@@ -153,8 +159,8 @@ input[type=range] { width: 100%; accent-color: var(--cR); }
 @keyframes cdpop { 0% { opacity: 0; transform: translateY(-50%) scale(2); } 20% { opacity: 1; transform: translateY(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-50%) scale(.9); } }
 
 .ready {
-  position: absolute; left: 50%; top: calc(var(--gy) + var(--gs) * 0.70); transform: translateX(-50%);
-  width: min(90vw, calc(var(--gs) * 0.9)); display: none; flex-direction: column; align-items: center; gap: 12px;
+  position: absolute; left: calc(var(--gx) + var(--gw) / 2); top: calc(var(--gy) - 12px); transform: translate(-50%, -100%);
+  width: min(90vw, max(260px, calc(var(--gw) * 0.9))); display: none; flex-direction: column; align-items: center; gap: 12px;
   background: rgba(5,5,15,.72); border: 2px solid rgba(255,255,255,.25); border-radius: 6px; padding: 14px 10px;
   font-size: 10px; line-height: 1.9; text-align: center;
 }
@@ -162,12 +168,10 @@ input[type=range] { width: 100%; accent-color: var(--cR); }
 .ready p { margin: 0; }
 .ready .btn { pointer-events: auto; }
 
-/* paysage : jugement à gauche de la piste */
-body.land .judge-zone { top: 70px; height: auto; bottom: 20px; right: auto; width: calc(var(--gx) - 10px); }
-body.land .hud-top, body.land .hud-info, body.land .progress { width: calc(var(--gx) - 20px); }
-body.land .hud-top { position: absolute; right: 10px; left: auto; }
-body.land .hud-info { position: absolute; right: 10px; top: 46px; flex-direction: column; align-items: flex-end; }
-body.land .progress { position: absolute; right: 10px; top: 90px; }
+/* paysage : HUD et scène à gauche de la piste */
+body.land .hud-top, body.land .hud-info, body.land .progress { width: calc(var(--gx) - 24px); }
+body.land .judge-zone { right: auto; width: calc(var(--gx) - 10px); top: 76px; }
+body.land .ready { left: calc(var(--gx) / 2); top: 70%; transform: translate(-50%, -50%); width: min(86%, 320px); }
 
 /* ---------- pause / résultats ---------- */
 #scr-pause { background: rgba(0,0,0,.55); pointer-events: auto; }
