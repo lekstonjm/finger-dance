@@ -41,9 +41,15 @@ pulses 12,5 / 25 / 50 %, triangle 4 bits pour la basse, bruit LFSR pour la batte
 | TURBO DISCO 8000 | 150 | do majeur, disco |
 | CŒUR HYPER-ONDES | 172 | ré mineur, breakbeat |
 
-Les chorégraphies (Facile / Normal / Difficile) sont générées à partir de la partition (`js/chart.js`) :
-deux « jambes » qui alternent, restent de leur côté, et suivent le contour de la mélodie.
-Facile n'utilise que les 4 flèches, Normal ajoute la dalle centrale et les sauts, Difficile utilise les 9 dalles.
+Les chorégraphies sont générées à partir de la partition (`js/chart.js`) :
+deux « jambes » qui alternent et suivent le contour de la mélodie.
+
+| Niveau | Piste | Rythme | Particularités |
+|---|---|---|---|
+| DÉBUTANT | 2×2 | un pas toutes les 2 temps | chaque doigt reste dans sa colonne, tolérance +50 % |
+| FACILE | 2×2 | noires | chaque doigt reste dans sa colonne, quelques appuis tenus |
+| NORMAL | 3×2 | croches | sans croisement, dalles voisines uniquement, sauts |
+| DIFFICILE | 3×3 | doubles-croches | croisements, grands déplacements |
 
 ## Structure
 

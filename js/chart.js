@@ -14,23 +14,32 @@
     '3x3': { id: '3x3', cols: 3, rows: 3, sym: [315, 0, 45, 270, null, 90, 225, 180, 135] },
   };
 
-  // win = tolérance du jugement (multiplie les fenêtres de temps)
+  /* win = tolérance du jugement (multiplie les fenêtres de temps)
+   * simple = chaque doigt garde sa colonne et ne fait que monter/descendre
+   * cross  = croisements autorisés (index à droite du majeur) : Difficile uniquement
+   * near   = déplacements limités aux dalles voisines */
   FD.DIFFS = [
     {
-      id: 'facile', name: 'FACILE', color: '#5dff8a', layout: FD.LAYOUTS['2x2'], win: 1.3,
-      minGapSec: 0.42, grid: 4, drumGrid: 8,
-      jumps: 0, holdMinBeats: 2.5, stepDuringHold: false,
-      crossPenalty: 4, repeatPenalty: 0.5, approachBeats: 2.8,
+      id: 'debutant', name: 'DÉBUTANT', color: '#5de2ff', layout: FD.LAYOUTS['2x2'], win: 1.5,
+      minGapSec: 0.7, grid: 8, drumGrid: 8, simple: true, cross: false, near: true,
+      jumps: 0, holdMinBeats: 99, stepDuringHold: false,
+      crossPenalty: 0, repeatPenalty: 0, approachBeats: 3,
+    },
+    {
+      id: 'facile', name: 'FACILE', color: '#5dff8a', layout: FD.LAYOUTS['2x2'], win: 1.35,
+      minGapSec: 0.38, grid: 4, drumGrid: 8, simple: true, cross: false, near: true,
+      jumps: 0, holdMinBeats: 3, stepDuringHold: false,
+      crossPenalty: 0, repeatPenalty: 0, approachBeats: 2.8,
     },
     {
       id: 'normal', name: 'NORMAL', color: '#ffd23c', layout: FD.LAYOUTS['3x2'], win: 1.15,
-      minGapSec: 0.22, grid: 2, drumGrid: 4,
+      minGapSec: 0.22, grid: 2, drumGrid: 4, simple: false, cross: false, near: true,
       jumps: 0.5, holdMinBeats: 2, stepDuringHold: true,
-      crossPenalty: 3, repeatPenalty: 0.9, approachBeats: 2.4,
+      crossPenalty: 0, repeatPenalty: 0.9, approachBeats: 2.4,
     },
     {
       id: 'difficile', name: 'DIFFICILE', color: '#ff4d6d', layout: FD.LAYOUTS['3x3'], win: 1,
-      minGapSec: 0.1, grid: 1, drumGrid: 2,
+      minGapSec: 0.1, grid: 1, drumGrid: 2, simple: false, cross: true, near: false,
       jumps: 1, holdMinBeats: 1.5, stepDuringHold: true,
       crossPenalty: 1.6, repeatPenalty: 1.2, approachBeats: 2.1,
     },
@@ -48,21 +57,40 @@
   const col = (t) => t % COLS;
   const dist = (a, b) => Math.max(Math.abs(row(a) - row(b)), Math.abs(col(a) - col(b)));
 
+  /* Sans croisement : l'index (L) reste strictement à gauche du majeur (R). */
+  function legal(foot, t, st, cfg) {
+    if (cfg.cross) return true;
+    const oc = col(st.pos[foot === 'L' ? 'R' : 'L']);
+    return foot === 'L' ? col(t) < oc : col(t) > oc;
+  }
+
   function chooseTile(foot, st, cfg, dir, fast, rng, forbid) {
     const other = foot === 'L' ? 'R' : 'L';
     const cur = st.pos[foot];
+    if (cfg.simple) {
+      // motif lisible : le doigt reste dans sa colonne, monte quand la mélodie monte,
+      // descend quand elle descend, retape la même dalle sinon
+      const c = foot === 'L' ? 0 : COLS - 1;
+      let r = row(cur);
+      if (dir > 0) r = Math.max(0, r - 1);
+      else if (dir < 0) r = Math.min(cfg.layout.rows - 1, r + 1);
+      return r * COLS + c;
+    }
     const oc = col(st.pos[other]);
-    let best = cfg.tiles[0], bestSc = -1e9;
+    let best = -1, bestSc = -1e9;
     for (const t of cfg.tiles) {
       if (t === st.pos[other] || t === forbid) continue;
-      let sc = rng() * 1.3;
+      if (!legal(foot, t, st, cfg)) continue;
       const d = dist(t, cur);
+      if (cfg.near && d > 1) continue;
+      let sc = rng() * 1.3;
       if (d === 0) sc -= cfg.repeatPenalty;
       else if (d === 1) sc += 1;
       else sc -= (d - 1) * (fast ? 3 : 1.2);
-      // chaque jambe reste de son côté (évite les croisements)
-      if (foot === 'L' && col(t) > oc) sc -= cfg.crossPenalty;
-      if (foot === 'R' && col(t) < oc) sc -= cfg.crossPenalty;
+      if (cfg.cross) {
+        if (foot === 'L' && col(t) > oc) sc -= cfg.crossPenalty;
+        if (foot === 'R' && col(t) < oc) sc -= cfg.crossPenalty;
+      }
       if (COLS > 2 && foot === 'L' && col(t) === COLS - 1) sc -= 1;
       if (COLS > 2 && foot === 'R' && col(t) === 0) sc -= 1;
       // contour mélodique
@@ -70,7 +98,7 @@
       else if (dir < 0) sc += (row(t) - row(cur)) * 0.9;
       if (sc > bestSc) { bestSc = sc; best = t; }
     }
-    return best;
+    return best >= 0 ? best : cur;
   }
 
   function chooseJump(st, cfg, rng) {
@@ -78,7 +106,7 @@
     for (const a of cfg.tiles) for (const b of cfg.tiles) {
       if (a === b) continue;
       if (col(a) > col(b)) continue;
-      if (col(a) === col(b) && rng() < 0.5) continue;
+      if (col(a) === col(b) && (!cfg.cross || rng() < 0.5)) continue;
       let sc = rng() * 1.5 - dist(a, st.pos.L) * 0.8 - dist(b, st.pos.R) * 0.8;
       if (a === st.pos.L && b === st.pos.R) sc -= 2;
       if (dist(a, b) === 2) sc += 0.6; // grand écart = sauts lisibles
@@ -134,7 +162,7 @@
         if (st.lastMidi != null) dir = Math.sign(c.mel.midi - st.lastMidi);
         st.lastMidi = c.mel.midi;
       } else {
-        dir = rng() < 0.5 ? -1 : 1;
+        dir = cfg.simple ? ((s / cfg.grid) % 2 ? 1 : -1) : rng() < 0.5 ? -1 : 1;
       }
 
       const isLast = s === lastStep;

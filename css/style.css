@@ -82,16 +82,16 @@ h2 { font-size: 15px; margin: 4px 0 16px; color: #fff; text-shadow: 3px 3px 0 #b
 .song.sel { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, transparent), rgba(0,0,0,.3)); border-color: var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent); }
 .s-title { font-size: 11px; }
 .s-meta { font-size: 8px; opacity: .7; white-space: nowrap; }
-.diffs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.diffs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
 .diff {
   pointer-events: auto; font-family: var(--pix); color: var(--ink); cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 10px 4px; background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.12); border-radius: 4px;
 }
 .diff.sel { border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 50%, transparent), inset 0 0 12px color-mix(in srgb, var(--c) 25%, transparent); }
-.d-name { font-size: 9px; color: var(--c); }
-.feet { display: flex; gap: 2px; }
-.feet i { width: 5px; height: 9px; background: rgba(255,255,255,.15); }
+.d-name { font-size: 8px; color: var(--c); white-space: nowrap; }
+.feet { display: flex; gap: 1px; }
+.feet i { width: 4px; height: 9px; background: rgba(255,255,255,.15); }
 .feet i.on { background: var(--c); box-shadow: 0 0 4px var(--c); }
 .best { font-size: 10px; color: var(--gold); min-height: 10px; }
 .chart-info { font-size: 8px; opacity: .65; margin: 12px 0 6px; }
